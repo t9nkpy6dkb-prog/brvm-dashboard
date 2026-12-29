@@ -105,7 +105,7 @@ footer{font-size:11.5px;color:var(--muted);padding:0 14px 30px;max-width:1100px;
         <tbody id="tbody"><tr><td colspan="9" class="empty">Chargement…</td></tr></tbody>
       </table>
     </div>
-    <p class="note">Touchez une ligne pour ouvrir la fiche : graphique, indicateurs techniques, fondamentaux, score détaillé et comparatif sectoriel. Les cours sont des cours de clôture de fin de séance, pas du temps réel.</p>
+    <p class="note">Touchez une ligne pour ouvrir la fiche : graphique, indicateurs techniques, fondamentaux, score détaillé et comparatif sectoriel. Les cours sont des cours de clôture de fin de séance, pas du temps réel. PER = dernier cours ÷ bénéfice par action du dernier exercice publié.</p>
   </section>
 
   <section id="detailView" hidden>
@@ -144,17 +144,21 @@ function rsiSeries(cl,n){ n=n||14; const out=new Array(cl.length).fill(null); if
   for(let i=n+1;i<cl.length;i++){ const d=cl[i]-cl[i-1]; const up=Math.max(d,0), dn=Math.max(-d,0); g=(g*(n-1)+up)/n; l=(l*(n-1)+dn)/n; out[i]= l===0?100:100-100/(1+g/l); }
   return out; }
 function stdev(a){ if(a.length<2)return null; const m=a.reduce((x,y)=>x+y,0)/a.length; return Math.sqrt(a.reduce((x,y)=>x+(y-m)*(y-m),0)/(a.length-1)); }
+/* Colonnes réelles de fondamentaux.csv : ticker, exercice, chiffre_affaires_mfcfa, croissance_ca_pct,
+   resultat_net_mfcfa, croissance_rn_pct, bnpa_fcfa, dividende_fcfa */
 function getFundamentals(code){
   const rows=S.fond[code]||[]; if(!rows.length)return null;
   const sorted=rows.slice().sort((a,b)=>(num(a.exercice)||0)-(num(b.exercice)||0));
   let use=sorted.filter(r=>!r.periode||r.periode==='A'); if(!use.length)use=sorted;
   const last=use[use.length-1], prev=use[use.length-2];
   const f={exercice:num(last.exercice),rows:use};
-  f.ca=num(pick(last,['chiffre_affaires','chiffre_affaires_mfcfa','ca']));
-  f.rn=num(pick(last,['resultat_net','resultat_net_mfcfa','rn']));
-  f.bnpa=num(pick(last,['bnpa','benefice_par_action','bpa']));
-  f.dpa=num(pick(last,['dividende_par_action','dividende','dpa']));
-  if(prev){ f.caPrev=num(pick(prev,['chiffre_affaires','chiffre_affaires_mfcfa','ca'])); f.rnPrev=num(pick(prev,['resultat_net','resultat_net_mfcfa','rn'])); }
+  f.ca=num(pick(last,['chiffre_affaires_mfcfa','chiffre_affaires','ca']));
+  f.rn=num(pick(last,['resultat_net_mfcfa','resultat_net','rn']));
+  f.bnpa=num(pick(last,['bnpa_fcfa','bnpa','benefice_par_action','bpa']));
+  f.dpa=num(pick(last,['dividende_fcfa','dividende_par_action','dividende','dpa']));
+  f.gCA=num(pick(last,['croissance_ca_pct']));
+  f.gRN=num(pick(last,['croissance_rn_pct']));
+  if(prev){ f.caPrev=num(pick(prev,['chiffre_affaires_mfcfa','chiffre_affaires','ca'])); f.rnPrev=num(pick(prev,['resultat_net_mfcfa','resultat_net','rn'])); }
   return f;
 }
 function getDividend(code){
@@ -193,7 +197,12 @@ function computeMetrics(code){
   const w=cl.slice(-252); let peak=-Infinity, dd=0; for(const v of w){ if(v>peak)peak=v; dd=Math.min(dd,v/peak-1); }
   m.maxDD=w.length>1?dd*100:null;
   m.daysSince=Math.max(0,Math.floor((Date.now()-new Date(m.date))/86400000));
-  m.fund=getFundamentals(code); m.div=getDividend(code);
+  m.fund=getFundamentals(code);
+  m.div=getDividend(code);
+  /* Repli : si aucun dividende n'est trouvé dans dividendes.csv, on prend dividende_fcfa des fondamentaux */
+  if((!m.div||m.div.amount==null)&&m.fund&&m.fund.dpa!=null){
+    m.div={amount:m.fund.dpa,exercice:m.fund.exercice,date:null,brut:m.fund.dpa,src:'fondamental'};
+  }
   return m;
 }
 function scoreOf(m){
@@ -201,8 +210,8 @@ function scoreOf(m){
   const parts=[];
   const add=(g,lab,pts,max,note)=>{ if(pts==null||max==null)return; parts.push({g:g,lab:lab,pts:pts,max:max,note:note||''}); };
   let per=null; if(m.last!=null&&f.bnpa!=null&&f.bnpa>0)per=m.last/f.bnpa; m.per=per;
-  let yld=null; if(m.last!=null&&d.amount!=null&&m.last>0)yld=d.amount/m.last*100; m.yield=yld;
-  let gRN=null; if(f.rn!=null&&f.rnPrev!=null&&f.rnPrev>0)gRN=(f.rn/f.rnPrev-1)*100; m.gRN=gRN;
+  let yld=null; if(m.last!=null&&d.amount!=null&&d.amount>0&&m.last>0)yld=d.amount/m.last*100; m.yield=yld;
+  let gRN=null; if(f.gRN!=null)gRN=f.gRN; else if(f.rn!=null&&f.rnPrev!=null&&f.rnPrev>0)gRN=(f.rn/f.rnPrev-1)*100; m.gRN=gRN;
   if(m.last==null){ m.parts=[]; m.score=null; m.label='—'; return m; }
   if(m.ma20!=null) add('Technique','Cours au-dessus de la MM20', m.last>m.ma20?6:0, 6, nf(m.last)+' / '+nf(m.ma20,1));
   if(m.ma20!=null&&m.ma50!=null) add('Technique','MM20 au-dessus de la MM50', m.ma20>m.ma50?5:0, 5, nf(m.ma20,1)+' / '+nf(m.ma50,1));
@@ -432,16 +441,18 @@ function renderFundBox(m){
   const box=$('#fundbox'); if(!box)return;
   const f=m.fund; const rows=f&&f.rows?f.rows:[];
   if(!rows.length){ box.innerHTML='<div class="muted small">Aucune donnée fondamentale disponible pour ce titre.</div>'; return; }
-  let h='<table><thead><tr><th>Exercice</th><th>Chiffre d\'affaires (M FCFA)</th><th>Résultat net (M FCFA)</th><th>BNPA (FCFA)</th><th>Dividende / action</th></tr></thead><tbody>';
+  let h='<table><thead><tr><th>Exercice</th><th>Chiffre d\'affaires (M FCFA)</th><th>Résultat net (M FCFA)</th><th>BNPA (FCFA)</th><th>Dividende / action</th><th>PER au cours actuel</th></tr></thead><tbody>';
   for(const r of rows.slice().reverse()){
-    const ca=num(pick(r,['chiffre_affaires','chiffre_affaires_mfcfa','ca']));
-    const rn=num(pick(r,['resultat_net','resultat_net_mfcfa','rn']));
-    const bn=num(pick(r,['bnpa','benefice_par_action','bpa']));
-    const dp=num(pick(r,['dividende_par_action','dividende','dpa']));
-    h+='<tr style="cursor:default"><td>'+esc(r.exercice||'—')+'</td><td>'+(ca!=null?nf(ca):'—')+'</td><td>'+(rn!=null?nf(rn):'—')+'</td><td>'+(bn!=null?nf(bn):'—')+'</td><td>'+(dp!=null?nf(dp):'—')+'</td></tr>';
+    const ca=num(pick(r,['chiffre_affaires_mfcfa','chiffre_affaires','ca']));
+    const rn=num(pick(r,['resultat_net_mfcfa','resultat_net','rn']));
+    const bn=num(pick(r,['bnpa_fcfa','bnpa','benefice_par_action','bpa']));
+    const dp=num(pick(r,['dividende_fcfa','dividende_par_action','dividende','dpa']));
+    const per=(bn!=null&&bn>0&&m.last!=null)?nf(m.last/bn,1):'—';
+    h+='<tr style="cursor:default"><td>'+esc(r.exercice||'—')+'</td><td>'+(ca!=null?nf(ca):'—')+'</td><td>'+(rn!=null?nf(rn):'—')+'</td><td>'+(bn!=null?nf(bn):'—')+'</td><td>'+(dp!=null?nf(dp):'—')+'</td><td>'+per+'</td></tr>';
   }
   h+='</tbody></table>';
-  if(m.div&&m.div.exercice) h+='<div class="note">Dernier dividende retenu : exercice '+esc(m.div.exercice)+(m.div.date?' (détachement le '+new Date(m.div.date).toLocaleDateString('fr-FR')+')':'')+'.</div>';
+  if(f&&f.bnpa!=null&&m.last!=null) h+='<div class="note">PER affiché = dernier cours ('+(m.last!=null?nf(m.last):'—')+' FCFA) ÷ BNPA de l\'exercice '+esc(f.exercice||'')+' ('+nf(f.bnpa)+' FCFA) = '+(f.bnpa>0?nf(m.last/f.bnpa,1):'non calculable, BNPA négatif')+'.</div>';
+  if(m.div&&m.div.exercice) h+='<div class="note">Dernier dividende retenu : exercice '+esc(m.div.exercice)+(m.div.date?' (détachement le '+new Date(m.div.date).toLocaleDateString('fr-FR')+')':'')+(m.div.src==='fondamental'?' — source : ligne dividende_fcfa des fondamentaux':'')+'.</div>';
   box.innerHTML=h;
 }
 function renderPeers(t){
