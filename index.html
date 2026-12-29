@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BRVM — Tableau de bord des actions</title>
+<meta name="theme-color" content="#6d4aff">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#f6f6fa;--card:#fff;--ink:#1c1b22;--muted:#6b6a78;--line:#e4e3ee;--accent:#6d4aff;--up:#1a8f5a;--down:#c0392b;--warn:#b7791f}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;padding:10px 14px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}
+header h1{font-size:17px;margin:0;font-weight:650}
+header .meta{font-size:12px;opacity:.9}
+main{max-width:1100px;margin:0 auto;padding:12px 12px 40px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.kpi b{display:block;font-size:17px}
+.kpi span{font-size:11px;color:var(--muted)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+input,select,button{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff;color:var(--ink)}
+button{cursor:pointer}
+input{flex:1 1 160px;min-width:120px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13.5px}
+th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:nth-child(1),th:nth-child(2),td:nth-child(1),td:nth-child(2){text-align:left}
+th{background:#efedff;color:#3a2f8f;font-weight:600;cursor:pointer;user-select:none;font-size:12px}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#f7f5ff}
+.tblwrap{overflow-x:auto}
+.up{color:var(--up)}.down{color:var(--down)}
+.badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.5px;font-weight:600}
+.b-fav{background:#e3f6ec;color:var(--up)}
+.b-neu{background:#f2f0ff;color:#4b3fb8}
+.b-pru{background:#fdf0e3;color:var(--warn)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+#progress{font-size:12px;color:var(--muted);margin:6px 0}
+.back{margin-bottom:10px}
+.dhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;margin-bottom:8px}
+.dhead h2{margin:0;font-size:20px}
+.dprice{font-size:24px;font-weight:700}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.panel h3{margin:0 0 8px;font-size:14px;color:#3a2f8f}
+.range{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.range button{padding:4px 9px;font-size:12px}
+.range button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.chartbox{position:relative;width:100%}
+.chartbox svg{display:block;width:100%;height:auto}
+.tip{position:absolute;pointer-events:none;background:#1c1b22;color:#fff;font-size:11.5px;padding:5px 7px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-110%);opacity:0;transition:opacity .1s}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;margin-top:4px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}
+.metric{background:#faf9ff;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.metric b{display:block;font-size:15px}
+.metric span{font-size:11px;color:var(--muted)}
+.bar{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:4px 0}
+.bar .lab{flex:1 1 180px}
+.bar .track{flex:0 0 90px;height:7px;background:#eceaf7;border-radius:5px;overflow:hidden}
+.bar .fill{height:100%;background:var(--accent);display:block}
+.bar .val{flex:0 0 88px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.grp{margin-top:8px;font-size:12px;font-weight:600;color:#3a2f8f}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+footer{font-size:11.5px;color:var(--muted);padding:0 14px 30px;max-width:1100px;margin:0 auto}
+.empty{padding:24px;text-align:center;color:var(--muted);font-size:13px}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#efedff;color:#3a2f8f;margin-right:6px}
+@media(max-width:520px){th,td{padding:6px 6px;font-size:12.5px}header h1{font-size:15px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>BRVM — Tableau de bord</h1>
+  <span class="meta" id="hmeta">Chargement des données…</span>
+</header>
+<main>
+  <section id="kpis" class="kpis"></section>
+  <div id="progress"></div>
+
+  <section id="listView">
+    <div class="filters">
+      <input id="q" type="search" placeholder="Rechercher un code, un nom, un secteur…">
+      <select id="sect"><option value="">Tous les secteurs</option></select>
+      <select id="pays"><option value="">Tous les pays</option></select>
+      <select id="sort">
+        <option value="score">Trier : score</option>
+        <option value="var">Trier : variation du jour</option>
+        <option value="cours">Trier : cours</option>
+        <option value="vol">Trier : volume</option>
+        <option value="yield">Trier : rendement</option>
+        <option value="per">Trier : PER</option>
+        <option value="rsi">Trier : RSI</option>
+        <option value="ticker">Trier : code</option>
+      </select>
+    </div>
+    <div class="tblwrap">
+      <table id="table">
+        <thead><tr>
+          <th data-k="ticker">Code</th><th data-k="nom">Société</th>
+          <th data-k="cours">Cours (FCFA)</th><th data-k="var">Var. %</th>
+          <th data-k="vol">Volume</th><th data-k="rsi">RSI 14</th>
+          <th data-k="per">PER</th><th data-k="yield">Rend. div.</th>
+          <th data-k="score">Score</th>
+        </tr></thead>
+        <tbody id="tbody"><tr><td colspan="9" class="empty">Chargement…</td></tr></tbody>
+      </table>
+    </div>
+    <p class="note">Touchez une ligne pour ouvrir la fiche : graphique, indicateurs techniques, fondamentaux, score détaillé et comparatif sectoriel. Les cours sont des cours de clôture de fin de séance, pas du temps réel.</p>
+  </section>
+
+  <section id="detailView" hidden>
+    <button class="back" id="back">← Retour à la liste</button>
+    <div id="detail"></div>
+  </section>
+</main>
+<footer>
+  Données : brvm.org via l'API JSON publique <b>brvm-py</b> (projet open source, mise à jour après chaque séance). Ce tableau de bord est un outil d'aide à la lecture : il ne constitue pas un conseil en investissement ni une recommandation d'achat ou de vente. Vérifiez chaque chiffre auprès des publications officielles de la BRVM avant toute décision.
+</footer>
+<script>
+(function(){
+'use strict';
+const REMOTE='https://dylanetrader.github.io/brvm-py/';
+const S={base:null,societes:{},fileTicker:{},universe:[],cours:{},div:{},fond:{},metrics:{},sortKey:'score',sortDir:-1,q:'',sect:'',pays:''};
+const $=s=>document.querySelector(s);
+const nf=(v,d=0)=> (v==null||isNaN(v))?'—':Number(v).toLocaleString('fr-FR',{minimumFractionDigits:d===undefined?0:d,maximumFractionDigits:d===undefined?0:d});
+const codeOf=t=>String(t).split('.')[0].toUpperCase();
+function num(v){
+  if(v==null||v==='')return null;
+  if(typeof v==='number')return isNaN(v)?null:v;
+  let s=String(v).replace(/\s|\u00a0/g,'').replace('%','').replace('+','');
+  if(s.indexOf(',')>-1&&s.indexOf('.')===-1)s=s.replace(',','.');
+  const n=parseFloat(s); return isNaN(n)?null:n;
+}
+function tbl(t){ if(!t||!t.colonnes||!t.lignes)return []; return t.lignes.map(r=>{const o={};t.colonnes.forEach((c,i)=>o[c]=r[i]);return o;}); }
+function pick(o,names){ for(const n of names){ if(o&&o[n]!=null&&o[n]!=='')return o[n]; } return null; }
+async function jget(base,path){
+  try{ const r=await fetch(base+path,{cache:'no-store'}); if(!r.ok)return null; return await r.json(); }catch(e){ return null; }
+}
+/* ---------------- indicateurs ---------------- */
+function smaArr(cl,n){ const out=[]; let sum=0, cnt=0; const q=[]; for(let i=0;i<cl.length;i++){ const v=cl[i]; q.push(v); if(v!=null){sum+=v;cnt++;} if(q.length>n){ const o=q.shift(); if(o!=null){sum-=o;cnt--;} } out.push(q.length===n&&cnt>0?sum/cnt:null); } return out; }
+function rsiSeries(cl,n){ n=n||14; const out=new Array(cl.length).fill(null); if(cl.length<=n)return out;
+  let g=0,l=0; for(let i=1;i<=n;i++){ const d=cl[i]-cl[i-1]; if(d>0)g+=d; else l-=d; } g/=n; l/=n;
+  out[n]= l===0?100:100-100/(1+g/l);
+  for(let i=n+1;i<cl.length;i++){ const d=cl[i]-cl[i-1]; const up=Math.max(d,0), dn=Math.max(-d,0); g=(g*(n-1)+up)/n; l=(l*(n-1)+dn)/n; out[i]= l===0?100:100-100/(1+g/l); }
+  return out; }
+function stdev(a){ if(a.length<2)return null; const m=a.reduce((x,y)=>x+y,0)/a.length; return Math.sqrt(a.reduce((x,y)=>x+(y-m)*(y-m),0)/(a.length-1)); }
+function getFundamentals(code){
+  const rows=S.fond[code]||[]; if(!rows.length)return null;
+  const sorted=rows.slice().sort((a,b)=>(num(a.exercice)||0)-(num(b.exercice)||0));
+  let use=sorted.filter(r=>!r.periode||r.periode==='A'); if(!use.length)use=sorted;
+  const last=use[use.length-1], prev=use[use.length-2];
+  const f={exercice:num(last.exercice),rows:use};
+  f.ca=num(pick(last,['chiffre_affaires','chiffre_affaires_mfcfa','ca']));
+  f.rn=num(pick(last,['resultat_net','resultat_net_mfcfa','rn']));
+  f.bnpa=num(pick(last,['bnpa','benefice_par_action','bpa']));
+  f.dpa=num(pick(last,['dividende_par_action','dividende','dpa']));
+  if(prev){ f.caPrev=num(pick(prev,['chiffre_affaires','chiffre_affaires_mfcfa','ca'])); f.rnPrev=num(pick(prev,['resultat_net','resultat_net_mfcfa','rn'])); }
+  return f;
+}
+function getDividend(code){
+  const rows=S.div[code]||[]; if(!rows.length)return null;
+  let ok=rows.filter(r=>r.retenu!==false&&r.retenu!=='0'&&r.retenu!=='false'); if(!ok.length)ok=rows;
+  ok=ok.slice().sort((a,b)=>(num(a.exercice)||0)-(num(b.exercice)||0)||String(a.date_detachement||'').localeCompare(String(b.date_detachement||'')));
+  const r=ok[ok.length-1];
+  return {amount:num(r.montant_net_particulier_fcfa)!=null?num(r.montant_net_particulier_fcfa):(num(r.montant_publie_fcfa)!=null?num(r.montant_publie_fcfa):num(r.montant_brut_fcfa)),exercice:num(r.exercice),date:r.date_detachement,brut:num(r.montant_brut_fcfa)};
+}
+function computeMetrics(code){
+  const rows=(S.cours[code]||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const m={ticker:code,rows:rows}; S.metrics[code]=m;
+  if(!rows.length)return m;
+  const last=rows[rows.length-1];
+  m.last=num(last.cloture); m.date=last.date; m.vol=num(last.volume_titres);
+  m.varPct=num(last.variation_pct);
+  if(m.varPct==null&&rows.length>1){ const p=num(rows[rows.length-2].cloture); if(p)m.varPct=(m.last/p-1)*100; }
+  const cl=rows.map(r=>num(r.cloture)).filter(v=>v!=null); m.closes=cl;
+  const L=cl.length-1;
+  const a20=smaArr(cl,20), a50=smaArr(cl,50), a200=smaArr(cl,200);
+  m.ma20=a20[L]; m.ma50=a50[L]; m.ma200=a200[L]; m.ma20s=a20; m.ma50s=a50;
+  const rs=rsiSeries(cl,14); m.rsi=rs[L]; m.rsiSeries=rs;
+  const cut=new Date(m.date); cut.setDate(cut.getDate()-365);
+  const yr=rows.filter(r=>new Date(r.date)>=cut);
+  const highs=yr.map(r=>num(r.plus_haut)!=null?num(r.plus_haut):num(r.cloture)).filter(v=>v!=null);
+  const lows=yr.map(r=>num(r.plus_bas)!=null?num(r.plus_bas):num(r.cloture)).filter(v=>v!=null);
+  m.high52=highs.length?Math.max.apply(null,highs):null;
+  m.low52=lows.length?Math.min.apply(null,lows):null;
+  const v20=rows.slice(-20).map(r=>num(r.volume_titres)||0);
+  m.avgVol20=v20.length?v20.reduce((a,b)=>a+b,0)/v20.length:null;
+  m.mom3=L>=63?(cl[L]/cl[L-63]-1)*100:(cl.length>1?(cl[L]/cl[0]-1)*100:null);
+  m.mom6=L>=126?(cl[L]/cl[L-126]-1)*100:null;
+  m.mom12=L>=252?(cl[L]/cl[L-252]-1)*100:null;
+  const rets=[]; for(let i=Math.max(1,cl.length-252);i<cl.length;i++){ rets.push(cl[i]/cl[i-1]-1); }
+  const sd=rets.length>10?stdev(rets):null; m.vol1y=sd==null?null:sd*Math.sqrt(252)*100;
+  const w=cl.slice(-252); let peak=-Infinity, dd=0; for(const v of w){ if(v>peak)peak=v; dd=Math.min(dd,v/peak-1); }
+  m.maxDD=w.length>1?dd*100:null;
+  m.daysSince=Math.max(0,Math.floor((Date.now()-new Date(m.date))/86400000));
+  m.fund=getFundamentals(code); m.div=getDividend(code);
+  return m;
+}
+function scoreOf(m){
+  const f=m.fund||{}, d=m.div||{};
+  const parts=[];
+  const add=(g,lab,pts,max,note)=>{ if(pts==null||max==null)return; parts.push({g:g,lab:lab,pts:pts,max:max,note:note||''}); };
+  let per=null; if(m.last!=null&&f.bnpa!=null&&f.bnpa>0)per=m.last/f.bnpa; m.per=per;
+  let yld=null; if(m.last!=null&&d.amount!=null&&m.last>0)yld=d.amount/m.last*100; m.yield=yld;
+  let gRN=null; if(f.rn!=null&&f.rnPrev!=null&&f.rnPrev>0)gRN=(f.rn/f.rnPrev-1)*100; m.gRN=gRN;
+  if(m.last==null){ m.parts=[]; m.score=null; m.label='—'; return m; }
+  if(m.ma20!=null) add('Technique','Cours au-dessus de la MM20', m.last>m.ma20?6:0, 6, nf(m.last)+' / '+nf(m.ma20,1));
+  if(m.ma20!=null&&m.ma50!=null) add('Technique','MM20 au-dessus de la MM50', m.ma20>m.ma50?5:0, 5, nf(m.ma20,1)+' / '+nf(m.ma50,1));
+  if(m.ma200!=null) add('Technique','Cours au-dessus de la MM200', m.last>m.ma200?5:0, 5, nf(m.ma200,1));
+  if(m.mom3!=null) add('Technique','Momentum 3 mois', m.mom3>=10?8:m.mom3>=0?6:m.mom3>=-10?3:0, 8, nf(m.mom3,1)+' %');
+  if(m.rsi!=null){ const r=m.rsi; add('Technique','RSI 14', (r>=50&&r<=70)?8:(r>70?4:(r>=40?6:(r>=30?3:5))), 8, nf(r,0)); }
+  if(m.high52!=null&&m.high52>0){ const q=m.last/m.high52; add('Technique','Proche du plus haut 52 s.', q>=0.95?8:q>=0.85?5:q>=0.7?3:1, 8, Math.round(q*100)+' % du plus haut'); }
+  if(per!=null) add('Fondamental','PER', per<=8?12:per<=12?9:per<=18?6:per<=25?3:1, 12, nf(per,1));
+  else if(f.bnpa!=null) add('Fondamental','PER', 0, 12, 'bénéfice par action négatif ou nul');
+  if(yld!=null) add('Fondamental','Rendement du dividende (net)', yld>=7?13:yld>=5?10:yld>=3?7:yld>=1?4:1, 13, nf(yld,1)+' %');
+  if(gRN!=null) add('Fondamental','Croissance du résultat net', gRN>20?10:gRN>5?7:gRN>-5?5:gRN>-20?3:1, 10, nf(gRN,1)+' %');
+  if(m.avgVol20!=null) add('Liquidité','Volume moyen 20 séances', m.avgVol20>=5000?10:m.avgVol20>=1000?7:m.avgVol20>=200?4:m.avgVol20>=1?2:0, 10, nf(m.avgVol20,0)+' titres');
+  if(m.daysSince!=null) add('Liquidité','Dernier échange', m.daysSince<=5?5:m.daysSince<=15?3:m.daysSince<=30?1:0, 5, m.daysSince+' j');
+  if(m.vol1y!=null) add('Risque','Volatilité 1 an', m.vol1y<=15?5:m.vol1y<=25?3.5:m.vol1y<=35?2:0.5, 5, nf(m.vol1y,1)+' %');
+  if(m.maxDD!=null) add('Risque','Perte max sur 1 an', m.maxDD>=-10?5:m.maxDD>=-20?3.5:m.maxDD>=-35?2:0.5, 5, nf(m.maxDD,1)+' %');
+  const pts=parts.reduce((a,p)=>a+p.pts,0), max=parts.reduce((a,p)=>a+p.max,0);
+  m.parts=parts; m.score=max>0?pts/max*100:null;
+  m.label=m.score==null?'—':m.score>=65?'Favorable':m.score>=50?'Neutre':'Prudence';
+  return m;
+}
+/* ---------------- chargement ---------------- */
+async function detectBase(){
+  for(const b of ['data/',REMOTE]){ const t=await jget(b,'v1/tickers.json'); if(t){ return b; } }
+  return null;
+}
+async function init(){
+  $('#hmeta').textContent='Recherche de la source de données…';
+  S.base=await detectBase();
+  if(!S.base){ $('#hmeta').textContent='Source de données indisponible'; $('#tbody').innerHTML='<tr><td colspan="9" class="empty">Impossible de joindre les données (hors ligne ?). Le tableau se remplira dès que la connexion revient.</td></tr>'; return; }
+  $('#hmeta').textContent='Chargement des sociétés…';
+  const res=await Promise.all([jget(S.base,'v1/societes.json'),jget(S.base,'v1/tickers.json'),jget(S.base,'v1/dividendes.json'),jget(S.base,'v1/fondamentaux.json')]);
+  const socRows=tbl(res[0]);
+  for(const r of socRows){ const c=codeOf(r.ticker||r.code||''); if(!c)continue; S.societes[c]=r; S.fileTicker[c]=r.ticker||c; if(S.universe.indexOf(c)<0)S.universe.push(c); }
+  let list=[];
+  if(Array.isArray(res[1])) list=res[1].map(x=>typeof x==='string'?x:(x&&(x.ticker||x.code||x.symbole)));
+  else if(res[1]&&typeof res[1]==='object') list=Object.keys(res[1]);
+  for(const t of list){ if(!t)continue; const c=codeOf(t); if(S.universe.indexOf(c)<0){ S.universe.push(c); S.fileTicker[c]=t; } else if(!S.fileTicker[c]) S.fileTicker[c]=t; }
+  tbl(res[2]).forEach(r=>{ const c=codeOf(r.ticker||''); if(!c)return; (S.div[c]=S.div[c]||[]).push(r); });
+  tbl(res[3]).forEach(r=>{ const c=codeOf(r.ticker||''); if(!c)return; (S.fond[c]=S.fond[c]||[]).push(r); });
+  S.universe.sort();
+  const sects=Array.from(new Set(Object.values(S.societes).map(s=>s.secteur).filter(Boolean))).sort();
+  const pays=Array.from(new Set(Object.values(S.societes).map(s=>s.pays).filter(Boolean))).sort();
+  const selS=$('#sect'), selP=$('#pays');
+  sects.forEach(v=>{ const o=document.createElement('option'); o.value=o.textContent=v; selS.appendChild(o); });
+  pays.forEach(v=>{ const o=document.createElement('option'); o.value=o.textContent=v; selP.appendChild(o); });
+  let done=0; const total=S.universe.length;
+  const queue=S.universe.slice();
+  const worker=async()=>{
+    while(queue.length){
+      const c=queue.shift(); const ft=S.fileTicker[c]||c;
+      const tb=await jget(S.base,'v1/cours/'+encodeURIComponent(ft)+'.json');
+      if(tb){ S.cours[c]=tbl(tb); computeMetrics(c); scoreOf(S.metrics[c]); }
+      done++;
+      if(done%3===0||done===total){ $('#progress').textContent='Chargement des historiques : '+done+' / '+total; }
+      renderTable();
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(6,total)},worker));
+  $('#progress').textContent='';
+  renderKpis(); renderTable();
+  const h=decodeURIComponent(location.hash.replace(/^#/,''));
+  if(h&&S.universe.indexOf(h)>-1){ currentTicker=h; $('#listView').hidden=true; $('#detailView').hidden=false; renderDetail(); history.replaceState({t:h},'','#'+h); }
+}
+/* ---------------- rendu listes ---------------- */
+function kpi(label,val,cls){ return '<div class="kpi"><b class="'+(cls||'')+'">'+val+'</b><span>'+label+'</span></div>'; }
+function renderKpis(){
+  const ms=Object.keys(S.metrics).map(k=>S.metrics[k]).filter(m=>m.last!=null);
+  let up=0,dn=0,fl=0,volT=0,volF=0,lastDate='';
+  for(const m of ms){
+    if(m.varPct>0.0001)up++; else if(m.varPct<-0.0001)dn++; else fl++;
+    volT+=(m.vol||0); volF+=(num(m.rows[m.rows.length-1].volume_fcfa)||0);
+    if(String(m.date)>lastDate)lastDate=String(m.date);
+  }
+  const dt=lastDate?new Date(lastDate).toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'}):'—';
+  $('#hmeta').textContent='Dernière séance : '+dt+' • '+ms.length+' titres • source : '+(S.base==='data/'?'copie locale (data/)':'API brvm-py');
+  $('#kpis').innerHTML=kpi('Séance de clôture',dt)+kpi('Hausses',up,'up')+kpi('Baisses',dn,'down')+kpi('Stables',fl)+kpi('Valeur échangée',nf(volF/1e6,0)+' M FCFA')+kpi('Titres échangés',nf(volT));
+}
+function badgeCls(l){ return l==='Favorable'?'b-fav':l==='Neutre'?'b-neu':'b-pru'; }
+function valFor(r,k){
+  switch(k){
+    case 'ticker':return r.t;
+    case 'nom':return r.s.nom||'';
+    case 'cours':return r.m.last;
+    case 'var':return r.m.varPct;
+    case 'vol':return r.m.vol;
+    case 'rsi':return r.m.rsi;
+    case 'per':return r.m.per;
+    case 'yield':return r.m.yield;
+    case 'score':return r.m.score;
+    default:return r.m.score;
+  }
+}
+function renderTable(){
+  const q=S.q.trim().toLowerCase();
+  let rows=S.universe.map(t=>({t:t,s:S.societes[t]||{},m:S.metrics[t]||{}}));
+  rows=rows.filter(r=>!q||((r.t+' '+(r.s.nom||'')+' '+(r.s.secteur||'')).toLowerCase().indexOf(q)>-1));
+  if(S.sect)rows=rows.filter(r=>r.s.secteur===S.sect);
+  if(S.pays)rows=rows.filter(r=>r.s.pays===S.pays);
+  const dir=S.sortDir, key=S.sortKey;
+  rows.sort((a,b)=>{
+    let x=valFor(a,key), y=valFor(b,key);
+    if(typeof x==='string'||typeof y==='string'){ x=String(x||'');y=String(y||''); return dir*x.localeCompare(y); }
+    if(x==null||isNaN(x))x=-1e18; if(y==null||isNaN(y))y=-1e18;
+    return dir*(x-y);
+  });
+  const tb=$('#tbody');
+  if(!rows.length){ tb.innerHTML='<tr><td colspan="9" class="empty">Aucun titre ne correspond au filtre.</td></tr>'; return; }
+  let html='';
+  for(const r of rows){
+    const m=r.m, s=r.s;
+    const cls=m.varPct>0.0001?'up':m.varPct<-0.0001?'down':'';
+    const sign=m.varPct>0.0001?'+':'';
+    html+='<tr data-t="'+r.t+'">'+
+      '<td><b>'+r.t+'</b></td>'+
+      '<td>'+esc(s.nom||'—')+'<div class="small muted">'+esc(s.secteur||'')+(s.pays?' · '+esc(s.pays):'')+'</div></td>'+
+      '<td>'+(m.last!=null?nf(m.last):'—')+'</td>'+
+      '<td class="'+cls+'">'+(m.varPct!=null?sign+nf(m.varPct,2)+' %':'—')+'</td>'+
+      '<td>'+(m.vol!=null?nf(m.vol):'—')+'</td>'+
+      '<td>'+(m.rsi!=null?nf(m.rsi,0):'—')+'</td>'+
+      '<td>'+(m.per!=null?nf(m.per,1):'—')+'</td>'+
+      '<td>'+(m.yield!=null?nf(m.yield,1)+' %':'—')+'</td>'+
+      '<td>'+(m.score!=null?'<span class="badge '+badgeCls(m.label)+'">'+nf(m.score,0)+' · '+m.label+'</span>':'—')+'</td>'+
+    '</tr>';
+  }
+  tb.innerHTML=html;
+  Array.prototype.forEach.call(tb.querySelectorAll('tr'),tr=>{ tr.addEventListener('click',()=>showDetail(tr.getAttribute('data-t'))); });
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+/* ---------------- fiches ---------------- */
+let currentTicker=null,currentRange=12,currentChart='p';
+function showDetail(t){
+  currentTicker=t; currentRange=12; currentChart='p';
+  $('#listView').hidden=true; $('#detailView').hidden=false;
+  renderDetail(); window.scrollTo(0,0);
+  if(location.hash!=='#'+t) history.pushState({t:t},'','#'+t);
+  else history.replaceState({t:t},'','#'+t);
+}
+function hideDetail(){
+  $('#detailView').hidden=true; $('#listView').hidden=false;
+  window.scrollTo(0,0);
+}
+function peersOf(t){
+  const s=S.societes[t]||{}; const sec=s.secteur;
+  return S.universe.filter(x=>x!==t&&sec&&(S.societes[x]||{}).secteur===sec);
+}
+function renderDetail(){
+  const t=currentTicker, m=S.metrics[t]||{}, s=S.societes[t]||{};
+  const varCls=m.varPct>0.0001?'up':m.varPct<-0.0001?'down':'';
+  const sign=m.varPct>0.0001?'+':'';
+  let h='';
+  h+='<div class="dhead"><h2>'+t+' — '+esc(s.nom||'')+'</h2>'+
+     '<div class="dprice">'+(m.last!=null?nf(m.last)+' <small class="small muted">FCFA</small>':'—')+'</div>'+
+     '<div class="'+varCls+'">'+(m.varPct!=null?sign+nf(m.varPct,2)+' %':'—')+'</div>'+
+     (m.score!=null?'<span class="badge '+badgeCls(m.label)+'">Score '+nf(m.score,0)+' · '+m.label+'</span>':'')+
+     '</div>';
+  h+='<div class="small muted" style="margin-bottom:8px">'+
+     (s.secteur?'<span class="pill">'+esc(s.secteur)+'</span>':'')+
+     (s.pays?'<span class="pill">'+esc(s.pays)+'</span>':'')+
+     (m.date?'Dernier cours : '+new Date(m.date).toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'}):'')+
+     (m.daysSince!=null?' · il y a '+m.daysSince+' j':'')+
+     (s.capitalisation_fcfa!=null?' · Capitalisation : '+nf(num(s.capitalisation_fcfa)/1e9,1)+' Md FCFA':'')+
+     (s.flottant_pct!=null?' · Flottant : '+nf(num(s.flottant_pct),0)+' %':'')+'</div>';
+
+  h+='<div class="panel"><h3>Graphique</h3><div class="range" id="range">'+
+     [['6M',6],['1A',12],['3A',36],['5A',60],['Max',0]].map(x=>'<button data-m="'+x[1]+'" class="'+(x[1]===currentRange?'on':'')+'">'+x[0]+'</button>').join('')+
+     '<button data-m="p" class="'+(currentChart==='p'?'on':'')+'">Prix</button>'+
+     '<button data-m="r" class="'+(currentChart==='r'?'on':'')+'">RSI</button>'+
+     '</div><div class="chartbox" id="chart"></div><div class="legend" id="legend"></div></div>';
+
+  h+='<div class="panel"><h3>Indicateurs clés</h3><div class="metrics">'+
+     met('Plus haut 52 s.', m.high52!=null?nf(m.high52):'—')+
+     met('Plus bas 52 s.', m.low52!=null?nf(m.low52):'—')+
+     met('MM20', m.ma20!=null?nf(m.ma20,1):'—')+
+     met('MM50', m.ma50!=null?nf(m.ma50,1):'—')+
+     met('MM200', m.ma200!=null?nf(m.ma200,1):'—')+
+     met('RSI 14', m.rsi!=null?nf(m.rsi,0):'—')+
+     met('Momentum 3 mois', m.mom3!=null?nf(m.mom3,1)+' %':'—')+
+     met('Momentum 12 mois', m.mom12!=null?nf(m.mom12,1)+' %':'—')+
+     met('Volatilité 1 an', m.vol1y!=null?nf(m.vol1y,1)+' %':'—')+
+     met('Perte max 1 an', m.maxDD!=null?nf(m.maxDD,1)+' %':'—')+
+     met('Volume moyen 20 j', m.avgVol20!=null?nf(m.avgVol20,0):'—')+
+     met('Volume du jour', m.vol!=null?nf(m.vol):'—')+
+     met('PER', m.per!=null?nf(m.per,1):'—')+
+     met('Rendement net du dividende', m.yield!=null?nf(m.yield,1)+' %':'—')+
+     met('Dividende / action (net)', m.div&&m.div.amount!=null?nf(m.div.amount,0)+' FCFA':'—')+
+     met('Nombre de titres', s.nombre_titres!=null?nf(num(s.nombre_titres)):'—')+
+     '</div></div>';
+
+  h+='<div class="panel"><h3>Score de synthèse — détail du calcul</h3><div id="scorebox"></div>'+
+     '<div class="note">Chaque critère rapporte des points selon la règle indiquée entre parenthèses ; le score est le total obtenu divisé par le total atteignable (les critères sans donnée sont retirés du calcul). Seuils d\'affichage : ≥ 65 « Favorable », 50–65 « Neutre », &lt; 50 « Prudence ». C\'est une grille de lecture mécanique, pas une recommandation.</div></div>';
+
+  h+='<div class="panel"><h3>Fondamentaux par exercice</h3><div id="fundbox"></div></div>';
+
+  h+='<div class="panel"><h3>Comparatif sectoriel'+(s.secteur?' — '+esc(s.secteur):'')+'</h3><div class="tblwrap" id="peerbox"></div></div>';
+
+  $('#detail').innerHTML=h;
+  $('#range').addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b)return;
+    const v=b.getAttribute('data-m');
+    if(v==='p'){currentChart='p';} else if(v==='r'){currentChart='r';} else {currentRange=parseInt(v,10);}
+    renderDetail();
+  });
+  $('#back').onclick=function(){
+    if(history.state&&history.state.t) history.back();
+    else { history.replaceState(null,'',location.pathname); hideDetail(); }
+  };
+  drawChart(m); renderScoreBox(m); renderFundBox(m); renderPeers(t);
+  if(window._resizeTimer)clearTimeout(window._resizeTimer);
+  window._resizeTimer=setTimeout(()=>{ if(!$('#detailView').hidden) drawChart(S.metrics[currentTicker]||{}); },200);
+}
+function met(l,v){ return '<div class="metric"><b>'+v+'</b><span>'+l+'</span></div>'; }
+function renderScoreBox(m){
+  const box=$('#scorebox'); if(!box)return;
+  if(!m.parts||!m.parts.length){ box.innerHTML='<div class="muted small">Pas assez de données pour calculer un score.</div>'; return; }
+  let html=''; let g='';
+  for(const p of m.parts){
+    if(p.g!==g){
+      if(g) html+='</div>';
+      g=p.g; html+='<div class="grp">'+g+'</div><div>';
+    }
+    html+='<div class="bar"><span class="lab">'+esc(p.lab)+(p.note?' <span class="muted small">('+esc(p.note)+')</span>':'')+'</span><span class="track"><span class="fill" style="width:'+Math.round(p.pts/p.max*100)+'%"></span></span><span class="val">'+nf(p.pts,1)+' / '+nf(p.max,0)+'</span></div>';
+  }
+  if(g) html+='</div>';
+  box.innerHTML=html;
+}
+function renderFundBox(m){
+  const box=$('#fundbox'); if(!box)return;
+  const f=m.fund; const rows=f&&f.rows?f.rows:[];
+  if(!rows.length){ box.innerHTML='<div class="muted small">Aucune donnée fondamentale disponible pour ce titre.</div>'; return; }
+  let h='<table><thead><tr><th>Exercice</th><th>Chiffre d\'affaires (M FCFA)</th><th>Résultat net (M FCFA)</th><th>BNPA (FCFA)</th><th>Dividende / action</th></tr></thead><tbody>';
+  for(const r of rows.slice().reverse()){
+    const ca=num(pick(r,['chiffre_affaires','chiffre_affaires_mfcfa','ca']));
+    const rn=num(pick(r,['resultat_net','resultat_net_mfcfa','rn']));
+    const bn=num(pick(r,['bnpa','benefice_par_action','bpa']));
+    const dp=num(pick(r,['dividende_par_action','dividende','dpa']));
+    h+='<tr style="cursor:default"><td>'+esc(r.exercice||'—')+'</td><td>'+(ca!=null?nf(ca):'—')+'</td><td>'+(rn!=null?nf(rn):'—')+'</td><td>'+(bn!=null?nf(bn):'—')+'</td><td>'+(dp!=null?nf(dp):'—')+'</td></tr>';
+  }
+  h+='</tbody></table>';
+  if(m.div&&m.div.exercice) h+='<div class="note">Dernier dividende retenu : exercice '+esc(m.div.exercice)+(m.div.date?' (détachement le '+new Date(m.div.date).toLocaleDateString('fr-FR')+')':'')+'.</div>';
+  box.innerHTML=h;
+}
+function renderPeers(t){
+  const box=$('#peerbox'); if(!box)return;
+  const pe=[t].concat(peersOf(t)).map(c=>({t:c,m:S.metrics[c]||{},s:S.societes[c]||{}})).filter(x=>x.m.last!=null);
+  if(pe.length<=1){ box.innerHTML='<div class="muted small">Aucun autre titre dans le même secteur.</div>'; return; }
+  pe.sort((a,b)=>(b.m.score||0)-(a.m.score||0));
+  let h='<table><thead><tr><th>Code</th><th>Société</th><th>Cours</th><th>Var. %</th><th>RSI</th><th>PER</th><th>Rend.</th><th>Score</th></tr></thead><tbody>';
+  for(const x of pe){
+    const mm=x.m; const cl=mm.varPct>0.0001?'up':mm.varPct<-0.0001?'down':'';
+    h+='<tr data-peer="'+x.t+'"'+(x.t===t?' style="background:#efedff"':'')+'><td><b>'+x.t+'</b></td><td>'+esc(x.s.nom||'')+'</td><td>'+nf(mm.last)+'</td><td class="'+cl+'">'+(mm.varPct!=null?nf(mm.varPct,2)+' %':'—')+'</td><td>'+(mm.rsi!=null?nf(mm.rsi,0):'—')+'</td><td>'+(mm.per!=null?nf(mm.per,1):'—')+'</td><td>'+(mm.yield!=null?nf(mm.yield,1)+' %':'—')+'</td><td>'+(mm.score!=null?'<span class="badge '+badgeCls(mm.label)+'">'+nf(mm.score,0)+'</span>':'—')+'</td></tr>';
+  }
+  h+='</tbody></table>';
+  box.innerHTML=h;
+  Array.prototype.forEach.call(box.querySelectorAll('tr[data-peer]'),tr=>{ tr.addEventListener('click',()=>{ const nt=tr.getAttribute('data-peer'); if(nt!==currentTicker) showDetail(nt); }); });
+}
+/* ---------------- graphique SVG ---------------- */
+function priceSeries(m,months){
+  const rows=m.rows||[]; if(!rows.length)return [];
+  const cl=rows.map(r=>num(r.cloture));
+  const a20=m.ma20s||smaArr(cl,20), a50=m.ma50s||smaArr(cl,50);
+  let cut=0;
+  if(months){ const d=new Date(m.date); d.setMonth(d.getMonth()-months); cut=d.getTime(); }
+  const out=[{name:'Cours',color:'#6d4aff',pts:[]},{name:'MM20',color:'#e8a23a',pts:[]},{name:'MM50',color:'#1a8f5a',pts:[]}];
+  for(let i=0;i<rows.length;i++){
+    const t=new Date(rows[i].date).getTime(); if(t<cut)continue;
+    if(cl[i]!=null)out[0].pts.push({t:t,v:cl[i]});
+    if(a20[i]!=null)out[1].pts.push({t:t,v:a20[i]});
+    if(a50[i]!=null)out[2].pts.push({t:t,v:a50[i]});
+  }
+  if(out[0].pts.length<2)return out.filter(s=>s.pts.length);
+  return out.filter(s=>s.pts.length>1);
+}
+function rsiSerie(m,months){
+  const rows=m.rows||[], rs=m.rsiSeries||[]; if(!rows.length)return [];
+  let cut=0; if(months){ const d=new Date(m.date); d.setMonth(d.getMonth()-months); cut=d.getTime(); }
+  const pts=[]; for(let i=0;i<rows.length;i++){ const t=new Date(rows[i].date).getTime(); if(t<cut)continue; if(rs[i]!=null)pts.push({t:t,v:rs[i]}); }
+  return pts.length>1?[{name:'RSI 14',color:'#6d4aff',pts:pts}]:[];
+}
+function drawChart(m){
+  const el=$('#chart'); if(!el)return;
+  let series, opt;
+  if(currentChart==='r'){ series=rsiSerie(m,currentRange); opt={height:160,yMin:0,yMax:100,ref:[30,70],fmt:function(v){return nf(v,0);}}; }
+  else { series=priceSeries(m,currentRange); opt={height:250,fmt:function(v){return nf(v,0);}}; }
+  svgChart(el,series,opt);
+  const lg=$('#legend'); if(lg){ lg.innerHTML=series.length>1?series.map(s=>'<span><i style="background:'+s.color+'"></i>'+s.name+'</span>').join(''):''; }
+}
+function svgChart(el,series,opt){
+  opt=opt||{};
+  const W=Math.max(280,el.clientWidth||600),H=opt.height||220,PL=54,PR=10,PT=10,PB=24;
+  const iw=W-PL-PR, ih=H-PT-PB;
+  const all=[]; series.forEach(s=>s.pts.forEach(p=>all.push(p)));
+  if(all.length<2){ el.innerHTML='<div class="empty">Pas assez de données pour tracer le graphique.</div>'; return; }
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  for(const p of all){ if(p.t<x0)x0=p.t; if(p.t>x1)x1=p.t; if(p.v<y0)y0=p.v; if(p.v>y1)y1=p.v; }
+  if(x0===x1)x1=x0+86400000;
+  if(opt.yMin!=null)y0=opt.yMin; if(opt.yMax!=null)y1=opt.yMax;
+  if(opt.yMin==null){ const pad=(y1-y0)*0.06||1; y0-=pad; y1+=pad; }
+  if(y1===y0)y1=y0+1;
+  const X=t=>PL+(t-x0)/(x1-x0)*iw, Y=v=>PT+ih-(v-y0)/(y1-y0)*ih;
+  const fmt=opt.fmt||function(v){return nf(v,0);};
+  let s='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img">';
+  for(let k=0;k<=4;k++){
+    const v=y0+(y1-y0)*k/4, y=Y(v);
+    s+='<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+y+'" y2="'+y+'" stroke="#e4e3ee" stroke-width="1"/>';
+    s+='<text x="'+(PL-6)+'" y="'+(y+4)+'" font-size="10.5" fill="#6b6a78" text-anchor="end">'+esc(fmt(v))+'</text>';
+  }
+  if(opt.ref){ for(const rv of opt.ref){ const y=Y(rv); s+='<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+y+'" y2="'+y+'" stroke="#b7791f" stroke-dasharray="4 4" stroke-width="1"/><text x="'+(W-PR-2)+'" y="'+(y-3)+'" font-size="10" fill="#b7791f" text-anchor="end">'+rv+'</text>'; } }
+  const months=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+  for(let k=0;k<=3;k++){
+    const t=x0+(x1-x0)*k/3, d=new Date(t), lab=d.getDate()+' '+months[d.getMonth()]+' '+String(d.getFullYear()).slice(2);
+    s+='<text x="'+X(t)+'" y="'+(H-6)+'" font-size="10.5" fill="#6b6a78" text-anchor="'+(k===0?'start':k===3?'end':'middle')+'">'+lab+'</text>';
+  }
+  for(const se of series){
+    let d=''; for(let i=0;i<se.pts.length;i++){ d+=(i?' L':'M')+X(se.pts[i].t).toFixed(1)+' '+Y(se.pts[i].v).toFixed(1); }
+    const main=se.name==='Cours'||se.name.indexOf('RSI')===0;
+    s+='<path d="'+d+'" fill="none" stroke="'+se.color+'" stroke-width="'+(main?2:1.4)+'" stroke-linejoin="round"/>';
+    if(main){ const p=se.pts[se.pts.length-1]; s+='<circle cx="'+X(p.t).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="3" fill="'+se.color+'"/>'; }
+  }
+  s+='<line id="cross" x1="0" x2="0" y1="'+PT+'" y2="'+(PT+ih)+'" stroke="#1c1b22" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>';
+  s+='<rect class="hit" x="'+PL+'" y="'+PT+'" width="'+iw+'" height="'+ih+'" fill="transparent"/>';
+  s+='</svg><div class="tip"></div>';
+  el.innerHTML=s;
+  const svg=el.querySelector('svg'), tip=el.querySelector('.tip'), cross=el.querySelector('#cross');
+  function onMove(ev){
+    const rect=svg.getBoundingClientRect(); const sc=W/rect.width;
+    const px=(ev.clientX-rect.left)*sc; if(px<PL||px>W-PR){ tip.style.opacity=0; cross.setAttribute('opacity',0); return; }
+    const t=x0+(px-PL)/iw*(x1-x0);
+    let nearest=null, best=Infinity;
+    for(const p of series[0].pts){ const d=Math.abs(p.t-t); if(d<best){best=d;nearest=p;} }
+    if(!nearest){ tip.style.opacity=0; return; }
+    const cx=X(nearest.t); cross.setAttribute('x1',cx); cross.setAttribute('x2',cx); cross.setAttribute('opacity',0.35);
+    let txt='<b>'+new Date(nearest.t).toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'})+'</b>';
+    for(const se of series){
+      let bn=null, bd=Infinity;
+      for(const p of se.pts){ const d=Math.abs(p.t-nearest.t); if(d<bd){bd=d;bn=p;} }
+      if(bn&&bd<1000*86400*10) txt+='<br>'+se.name+' : '+fmt(bn.v);
+    }
+    tip.innerHTML=txt; tip.style.opacity=1;
+    const lx=cx/sc; const maxL=el.clientWidth;
+    tip.style.left=Math.max(60,Math.min(maxL-60,lx))+'px';
+    tip.style.top=(PT+20)+'px';
+  }
+  svg.addEventListener('pointermove',onMove);
+  svg.addEventListener('pointerdown',onMove);
+  svg.addEventListener('pointerleave',function(){ tip.style.opacity=0; if(cross)cross.setAttribute('opacity',0); });
+}
+/* ---------------- évènements ---------------- */
+$('#q').addEventListener('input',e=>{ S.q=e.target.value; renderTable(); });
+$('#sect').addEventListener('change',e=>{ S.sect=e.target.value; renderTable(); });
+$('#pays').addEventListener('change',e=>{ S.pays=e.target.value; renderTable(); });
+$('#sort').addEventListener('change',e=>{ S.sortKey=e.target.value; S.sortDir=-1; renderTable(); });
+Array.prototype.forEach.call(document.querySelectorAll('#table th'),th=>{
+  th.addEventListener('click',()=>{ const k=th.getAttribute('data-k'); if(S.sortKey===k)S.sortDir=-S.sortDir; else {S.sortKey=k;S.sortDir=(k==='ticker'||k==='nom')?1:-1;} $('#sort').value=k; renderTable(); });
+});
+window.addEventListener('popstate',function(e){
+  if(e.state&&e.state.t){ const t=e.state.t; currentTicker=t; currentRange=12; currentChart='p'; $('#listView').hidden=true; $('#detailView').hidden=false; renderDetail(); window.scrollTo(0,0); }
+  else { hideDetail(); }
+});
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
+init();
+})();
+</script>
+</body>
+</html>
